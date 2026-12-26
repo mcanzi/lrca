@@ -1,0 +1,25 @@
+date,system,resolved,checked
+2023-10-10,RAG + ChatGPT 3.5,0.17,TRUE
+2023-10-10,RAG + SWE-Llama 13B,0.7,TRUE
+2023-10-10,RAG + SWE-Llama 7B,0.7,TRUE
+2023-10-10,RAG + Claude 2,1.96,TRUE
+2024-04-02,RAG + GPT 4 (1106),1.31,TRUE
+2024-04-02,RAG + Claude 3 Opus,3.79,TRUE
+2024-04-02,SWE-agent + Claude 3 Opus,10.51,TRUE
+2024-04-02,SWE-agent + GPT 4 (1106),12.47,TRUE
+2024-05-09,Amazon Q Developer Agent (v20240430-dev),13.82,FALSE
+2024-06-15,AppMap Navie + GPT 4o (2024-05-13),14.6,TRUE
+2024-06-17,Factory Code Droid,19.27,FALSE
+2024-06-20,SWE-agent + Claude 3.5 Sonnet,18.13,TRUE
+2024-06-28,AutoCodeRover (v20240620) + GPT 4o (2024-05-13),18.83,FALSE
+2024-07-21,Amazon Q Developer Agent (v20240719-dev),19.75,FALSE
+2024-07-28,SWE-agent + GPT 4o (2024-05-13),11.99,TRUE
+2024-08-20,Honeycomb,22.06,FALSE
+2024-11-03,OpenHands + CodeAct v2.1 (claude-3-5-sonnet-20241022),29.38,TRUE
+2024-11-21,AutoCodeRover-v2.0 (Claude-3.5-Sonnet-20241022),24.89,FALSE
+2025-01-31,Amazon Q Developer Agent (v20241202-dev),29.99,FALSE
+2025-02-27,SWE-agent 1.0 (Claude 3.7 Sonnet),33.83,TRUE
+2025-05-22,Amazon Q Developer Agent (v20250405-dev),37.1,FALSE
+2025-06-05,Atlassian Rovo Dev (2025-06-05),41.98,FALSE
+2025-10-27,Salesforce AI Research SAGE (bash-only),44.25,FALSE
+2025-12-19,Sonar Foundation Agent + Claude 4.5 Opus,52.62,FALSE

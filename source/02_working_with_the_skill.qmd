@@ -1,0 +1,562 @@
+---
+pagetitle: "Working with the skill"
+format:
+  closeread-html:
+    theme: [theme.scss, workshop.scss, experiment.scss]
+    body-classes: experiment
+    code-copy: false
+    anchor-sections: false
+filters:
+  - chat.lua
+welcome:
+  - "[Woof]{.product} v3.14.15"
+  - "Sausage Dog 2.7 with medium effort"
+  - "~/GitHub/listening_effort"
+---
+
+```{r}
+#| label: setup
+#| include: false
+library(tidyverse)
+
+source("slides_setup.R", local = knitr::knit_global())
+
+curves <- read_csv("data/gamm_curves.csv", show_col_types = FALSE)
+difference <- read_csv("data/gamm_difference.csv", show_col_types = FALSE)
+reliable <- range(difference$time_ms[difference$lower_simultaneous > 0])
+
+theme_update(legend.position = "none")
+```
+
+```{r}
+#| echo: false
+#| results: asis
+cat(title_style(), sep = "\n")
+```
+
+::: {.opening .column-screen}
+```{=html}
+<div id="title-slide">
+<h1 class="title">Working with the skill</h1>
+<p class="subtitle">Three simulated sessions on a listening experiment</p>
+<div class="quarto-title-authors"><div class="quarto-title-author-name">{{< meta author >}}</div></div>
+</div>
+<div class="footer footer-default"><p><a href="01_introduction.html">Introduction</a> <a href="03_workshop_materials.html">Workshop materials</a></p></div>
+<a class="onward" href="#starting-a-project" aria-label="Starting a project"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8l8 8 8-8"/></svg></a>
+```
+:::
+
+:::::: {.cr-section}
+
+::::: {#cr-chat .chat}
+::: {.chat-title}
+## Conversation with the agent
+:::
+
+::: {.welcome #s1-welcome}
+:::
+
+::: {.prompt #s1-request}
+`/linguistics-agents` I have pupil data from a listening experiment in this folder and I want to start the analysis. How do we begin?
+:::
+
+::: {.reply #s1-unopened}
+It holds one CSV file and nothing else: no subfolders, no Git repository and no project setup yet. [I have not read the CSV, and I won't until you tell me whether it contains personal data.]{#s1-unread}
+:::
+
+::: {.reply #s1-questions}
+1. Project title?
+2. Language: R, Python or both?
+3. Personal data: does the CSV contain anything that could identify a participant, such as names, dates of birth or free-text comments? [If yes, I'll write and test the code on an invented dataset with the same columns, and you'll run it on the real data yourself, outside this session.]{#s1-invented}
+4. Collaborators' tools: only Woof, or also Claude Code, Codex or Posit Assistant?
+5. Writing the paper: I'd recommend Quarto. Numbers in the text come straight from the code and update when you re-render.
+6. Preregistration: is the study preregistered?
+:::
+
+::: {.prompt #s1-answers}
+1. Listening effort in quiet and in noise.
+2. R\.
+3. [The file, pupil_noise.csv, has participant codes P01 to P24 and no names or dates. The lab keeps the key that links the codes to people, so treat it as personal data.]{#s1-key}
+4. I use Woof, my collaborator uses Codex.
+5. Quarto.
+6. Not preregistered, but before data collection we planned one comparison: does listening in noise give a larger and later pupil peak than listening in quiet? I'm {{< meta researcher >}}.
+
+Go ahead and set it up, and move the file into data/raw/.
+:::
+
+::: {.tool #s1-setup}
+```sh
+Rscript --vanilla …/scripts/run.R new_project . \
+  --title "Listening effort in quiet and in noise" \
+  --language r --personal-data yes \
+  --harness woof --harness codex --manuscript quarto
+```
+
+```{.r-output}
+Created: .git, AGENTS.md, README.md, decisions.md,
+  data/data-dict.yaml, .gitignore, ai_usage.csv,
+  tools/config.json, tools/run.R, tools/common.R, tools/ai_log.R,
+  .woof/settings.json, .codex/hooks.json
+Updated: nothing
+Kept as they were: nothing
+```
+:::
+
+::: {.tool #s1-move}
+```sh
+mkdir -p data/raw &&
+  mv -n pupil_noise.csv data/raw/pupil_noise.csv &&
+  chmod a-w data/raw/pupil_noise.csv &&
+  command ls -l data/raw
+```
+:::
+
+::: {.hook #s1-refused}
+The raw data in data/raw/ hold personal data. Do not open, list or print them. To import a new file the researcher named, [run mv -n FILE data/raw/]{#s1-safe} from the project root, with no other options and none of the characters \$ \` \* ? \[ \{ \} in the command.
+:::
+
+::: {.tool #s1-mv}
+```sh
+mv -n pupil_noise.csv data/raw/
+```
+:::
+
+::: {.reply #s1-seen}
+The export was already processed, so some checks from the methods literature can't be run directly. [Before we choose, tell me whether you or anyone else has already plotted these data]{#s1-plotted}, because the record needs to say which results were already seen.
+
+Suggested next step: I write `analysis/01_inspect.qmd` and test it on an invented dataset with your columns. You then render it on the real file yourself and check the output before sharing anything with me.
+:::
+
+::: {.prompt #s1-permission}
+Yes, commit. Nobody has plotted these data yet.
+
+[Write the inspection and run it yourself: its output may show counts, ranges and summaries, but no samples and no curves of single trials.]{#s1-summaries} Then we plan the cleaning.
+:::
+
+::: {.tool #s1-render}
+```sh
+quarto render analysis/01_inspect.qmd --to gfm
+```
+
+```{.r-output}
+| measure                  | value |
+| rows                     | 17856 |
+| participants             |    24 |
+| rows with duplicated key |     0 |
+
+| quantile | all_samples | trial_max | at_time_0 |
+| 5%       |      -5.300 |  118.6000 |   -43.800 |
+| 50%      |     122.600 |  234.9000 |    -0.850 |
+| 95%      |     294.925 |  376.5000 |    40.700 |
+```
+:::
+
+::: {.reply #s1-rule}
+The inspection is written, tested and has run on your file. [Your permission for summary-only runs is now recorded in `AGENTS.md`, so your collaborator's Codex sessions follow the same rule.]{#s1-agents}
+:::
+
+::: {.reply #s1-baseline}
+The value at 0 ms is often far from 0. The median is −0.9, but the middle 90% of trials range from −44 to +41, against a median peak of about 235. A baseline subtracted just before onset should leave values near 0 at onset. [This pattern fits a baseline window that ended well before onset, a drifting pupil, or a blink in the baseline]{#s1-causes} (Mathôt et al., 2018). We can't tell which without the raw samples.
+:::
+
+::: {.reply #s1-options}
+Decisions for you (none taken yet):
+
+1. Trials with a large value at 0 ms: (a) keep all and report the spread; (b) exclude trials beyond a limit justified from this distribution; (c) re-baseline on the first 0–200 ms. [My recommendation: (a) as the main analysis plus (b) as a sensitivity check]{#s1-recommend}, because we can't see the raw baselines.
+2. Blinks and interpolation: nothing can be done with this export. Report it as a limitation.
+3. Participant exclusions: no participant is incomplete.
+4. Cut-off at 3000 ms: a pooled check, counting trials whose maximum falls in the last few samples, would show the risk without revealing the contrast.
+:::
+
+::: {.prompt #s1-choices}
+1. (a): keep all trials and report the spread at 0 ms, without a sensitivity analysis.
+2. Report it as a limitation.
+3. No exclusions: everyone passed the hearing screening.
+4. Yes, add the pooled check.
+
+Record the decisions and commit.
+:::
+
+::: {.tool #s1-decision call="Update"}
+`decisions.md`
+
+| Field | Entry |
+|:---|:---|
+| Date | 2026-12-26 |
+| Analysis | cleaning: baseline at 0 ms |
+| Alternatives | (a) keep all trials and report the spread at 0 ms; (b) exclude trials beyond a limit; (c) re-baseline on 0–200 ms after onset |
+| Decision | (a) Keep all trials, report the spread of values at 0 ms, no sensitivity analysis |
+| Reason | [Not stated by the researcher (to be added).]{#s1-reason} |
+| Approved by | {{< meta researcher >}} |
+| Data seen | Pooled summaries in `analysis/01_inspect.qmd`; no noise–quiet contrast in pupil size seen |
+:::
+
+::: {.welcome #s2-welcome}
+:::
+
+::: {.hook #s2-rules}
+This project uses linguistics-agents 1.0.1. [Read AGENTS.md before you start and use the skill if installed.]{#s2-read}<br>
+The raw data in data/raw/ are read-only. The raw data in data/raw/ hold personal data. Do not open, list or print them.<br>
+Propose analytic decisions to the researcher and record agreed decisions in decisions.md.<br>
+Commit only with the researcher's agreement.
+:::
+
+::: {.prompt #s2-request}
+Nobody has seen the noise–quiet difference yet. The reason for keeping all trials: without the raw baselines we can't tell a bad baseline from real drift, so any limit would be arbitrary.
+
+[I'd like to model the whole time course with a generalised additive mixed model instead of picking a peak. What are my options?]{#s2-gamm}
+:::
+
+::: {.reply #s2-change}
+A GAMM changes your question. Your planned comparison is "a larger and later peak in noise." A GAMM asks "do the noise and quiet curves differ over 0–3000 ms?" [Those overlap but aren't the same, so moving to a GAMM is a departure from the plan, and it belongs in `decisions.md`.]{#s2-deviation} Because nobody has seen the contrast yet, you can still make this choice cleanly.
+:::
+
+::: {.reply #s2-options}
+- How condition enters the model: an ordered factor with treatment coding gives separate tests for a level difference and a shape difference.
+- Differences between participants: a separate curve for each participant (and condition). [Only an intercept per participant treats the many samples in a trial as more independent than they are, so p values come out too small.]{#s2-independent}
+- Correlation between neighbouring samples: [add an AR(1) term with `bam(rho =, AR.start =)`]{#s2-ar}. Pick ρ from the residuals of a model without it, and decide that rule in advance.
+- Distribution of residuals: Gaussian, or `family = scat()` for heavy tails.
+:::
+
+::: {.prompt #s2-spec}
+1. A only: we test the difference curve and describe the peaks, and record the change from the planned comparison as a deviation.
+2. Option (1), the ordered factor, with both tests reported, Bonferroni over two.
+3. [A curve for each participant in each condition plus AR(1), with rho taken from the lag-1 autocorrelation of the residuals of the same model without it.]{#s2-rho}
+4. Gaussian, checked with residual plots.
+5. Yes, install itsadug.
+
+Plot the two fitted curves and their difference, mark where the difference is reliable, and commit.
+:::
+
+::: {.tool #s2-code call="Write"}
+`analysis/02_gamm.qmd`
+
+```r
+library(mgcv)
+library(itsadug)
+
+gamm_formula <- pupil ~ cond_ord + s(time_ms, k = 10) +
+  s(time_ms, by = cond_ord, k = 10) +
+  s(time_ms, part_cond, bs = "fs", m = 1, k = 10)
+
+m0 <- bam(gamm_formula, data = d, method = "fREML",
+          discrete = TRUE)
+rho <- start_value_rho(m0)
+m1 <- bam(gamm_formula, data = d, method = "fREML",
+          discrete = TRUE, rho = rho,
+          AR.start = start_event)
+```
+:::
+
+::: {.reply #s2-null}
+Checked for false positives before running on real data. [The 4-participant invented file, which has no true difference, gave p = .002 for the level test.]{#s2-invented} So I wrote `tests/null_check_gamm.R` to simulate 200 data sets per noise type at your study's size, with no difference. [Either test rejected in 0/200 and 1/200 of them, against an allowed 5%.]{#s2-rate}
+:::
+
+::: {.reply #s2-results}
+ρ for the AR(1) term, by your rule, was 0.923. Level test (average noise − quiet difference over the window): 54.4 units (SE 9.06), t = 6.01, p = 1.9 × 10⁻⁹. Shape test: edf = 7.09, F = 17.2, p < 2 × 10⁻¹⁶. [Where the difference is reliable: the simultaneous 95% band excludes zero from 900 to 3000 ms, with noise above quiet.]{#s2-window}
+:::
+
+::: {.tool #s2-figure call="Read"}
+`output/gamm_curves.csv`
+
+```{r}
+#| label: gamm-curves
+#| echo: false
+#| results: asis
+#| fig-width: 11
+#| fig-height: 4.6
+labels <- curves |>
+  filter(time_ms == max(time_ms))
+animate_plot(
+  ggplot(curves, aes(time_ms, fit, colour = condition, fill = condition)) +
+    annotate("rect", xmin = reliable[1], xmax = reliable[2], ymin = -Inf, ymax = Inf, fill = vine, alpha = 0.35) +
+    annotate("text", x = mean(reliable), y = max(curves$upper) + 15, label = "reliable difference", colour = muted,
+             vjust = 0, size = slide_small_size, size.unit = "pt") +
+    geom_ribbon(aes(ymin = lower, ymax = upper), colour = NA, alpha = 0.25) +
+    geom_line(linewidth = 1.1) +
+    geom_text(data = labels, aes(label = condition), hjust = -0.15, size = slide_text_size, size.unit = "pt") +
+    scale_colour_manual(values = c(quiet = kingfisher, noise = hornbill), aesthetics = c("colour", "fill")) +
+    scale_x_continuous(breaks = seq(0, 3000, 500), expand = expansion(mult = c(0.02, 0.12))) +
+    scale_y_continuous(expand = expansion(mult = c(0.05, 0.16))) +
+    labs(x = "Time from sentence onset (ms)", y = "Pupil size"),
+  sprintf("Fitted pupil size from 0 to 3000 ms in quiet and in noise, with 95%% bands. Noise rises higher, peaking at 1500 ms, quiet at 1300 ms. The difference is marked as reliable from %d to %d ms.",
+          reliable[1], reliable[2])
+)
+```
+:::
+
+::: {.reply #s2-details}
+The row "primary analysis: implementation details" in `decisions.md` lists choices I made so the model could run. [The results are now known, so any change to these would be made after seeing them.]{#s2-known} That row also needs your sign-off.
+:::
+
+::: {.welcome #s3-welcome}
+:::
+
+::: {.prompt #s3-request}
+[I approve the implementation details and the false-positive check in decisions.md, as recorded: approved after the results were known.]{#s3-approve} Save the fitted curves, the difference with its bands and the two tests as tables in output/, so that a rerun can compare them. Then write study.json, run the full reproduction, check the archive for anything that identifies me before anonymous review, and draft the statement on AI use from the log.
+:::
+
+::: {.tool #s3-reproduce}
+```sh
+Rscript --vanilla tools/run.R workflow reproduce
+```
+
+```{.r-output}
+Running renv restore
+Running tests
+Running inspect
+Running gamm
+Matched gamm_tests (output/gamm_tests.csv)
+Matched gamm_curves (output/gamm_curves.csv)
+Matched gamm_difference (output/gamm_difference.csv)
+reproduce completed.
+```
+:::
+
+::: {.reply #s3-anonymity}
+The archive can't be built yet because it requires a `LICENSE` file, and choosing the licence is up to you.
+
+- Your Git name, email and home folder: not found in any file.
+- ["{{< meta researcher >}}": appears once in `README.md` and 12 times in `decisions.md`]{#s3-name}
+- [Not covered: the Git history (your name and email are in every commit) and the session IDs in `ai_usage.csv`. Share an archive, not the repository.]{#s3-history}
+:::
+
+::: {.tool #s3-log call="Read"}
+`ai_usage.csv`
+
+| Field | Session 2 |
+|:---|:---|
+| date | 2026-12-26 |
+| tool | Woof |
+| tool_version | 3.14.15 |
+| model | sausage-dog-2-7 |
+| skill_version | 1.0.1 |
+| session | 0c695e34 |
+| purpose | added the reason for keeping all trials to decisions.md; set out GAMM options; recorded the agreed GAMM decisions; installed itsadug; ran the GAMM on the real file (summaries only) |
+:::
+
+::: {.reply #s3-disclosure}
+We used Woof (version 3.14.15) with the Sausage Dog 2.7 model in three sessions on 26 December 2026, following the linguistics-agents skill (version 1.0.1). [It set out analysis options and proposed implementation details; the authors made every analytic decision]{#s3-decided}, and each is recorded with its date and the results already seen in `decisions.md`. [The authors checked the code and results and take full responsibility for them.]{#s3-authors}
+:::
+:::::
+
+::: {focus-on="cr-chat" highlight="s1-welcome,s1-request,s1-unread"}
+## Starting a project
+
+The agent asks about personal data before it opens the file.
+
+:::
+
+::: {focus-on="cr-chat" highlight="s1-invented"}
+### Invented data
+
+Code for restricted data is tested on invented data with the same columns.
+:::
+
+::: {focus-on="cr-chat" highlight="s1-key"}
+### Pseudonymised codes
+
+Codes stay personal data while someone holds the key.
+:::
+
+::: {focus-on="cr-chat" highlight="s1-setup"}
+### Project folder
+
+The skill created everything except `pupil_noise.csv`.
+
+```{r}
+#| label: project-folder
+#| echo: false
+#| results: asis
+tools <- c("ai_log.R", "anonymous.R", "check_project.R", "common.R", "config.json", "dependencies.R",
+           "dictionary.R", "evidence.R", "hook.R", "references.R", "restore.R", "run.R",
+           "shell.R", "study.R", "workflow.R")
+project_files <- c(".codex/hooks.json", ".woof/settings.json", ".git/", ".gitignore", "AGENTS.md", "ai_usage.csv",
+                   "analysis/", "data/data-dict.yaml", "data/raw/", "decisions.md", "figures/", "output/", "paper/",
+                   "pupil_noise.csv", "R/", "README.md", paste0("tools/", tools))
+file_kinds <- c(csv = "CSV", json = "JSON", md = "Markdown", R = "R script", yaml = "YAML", gitignore = "Text")
+finder_list <- function(paths) {
+  top <- str_remove(paths, "/.*")
+  items <- map_chr(unique(top), function(name) {
+    group <- paths[top == name]
+    folder <- any(str_detect(group, "/"))
+    inside <- str_remove(group, "^[^/]+/?")
+    inside <- inside[inside != ""]
+    row <- sprintf('<span class="name"><svg aria-hidden="true"><use href="#%s-icon"/></svg>%s</span><span>%s</span>',
+                   if (folder) "folder" else "file", name, if (folder) "Folder" else file_kinds[[str_remove(name, ".*\\.")]])
+    state <- c("row", if (startsWith(name, ".")) "dotfile", if (name == "pupil_noise.csv") "selected")
+    if (length(inside)) {
+      sprintf('<details%s><summary class="%s">%s</summary>%s</details>', if (name == "data") " open" else "",
+              paste(state, collapse = " "), row, finder_list(inside))
+    } else {
+      sprintf('<div class="%s">%s</div>', paste(state, collapse = " "), row)
+    }
+  })
+  paste0('<ul role="list">', paste0("<li>", items, "</li>", collapse = ""), "</ul>")
+}
+cat("```{=html}\n")
+cat('<div class="window finder" role="group" aria-label="Finder window with the project folder listening_effort">
+<svg hidden>
+<symbol id="folder-icon" viewBox="0 0 20 16"><path d="M1 3.5a2 2 0 0 1 2-2h4l2 2.2h8a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2z"/></symbol>
+<symbol id="file-icon" viewBox="0 0 20 16"><path d="M5 1h6.5L15 4.5V15H5zM11.5 1v3.5H15"/></symbol>
+</svg>', title_bar("listening_effort"), '
+<div class="row columns"><span class="name">Name</span><span>Kind</span></div>')
+cat(finder_list(project_files))
+cat("</div>\n```\n")
+```
+:::
+
+::: {focus-on="cr-chat" highlight="s1-move,s1-refused"}
+### A blocked command
+
+The hook refused a move bundled with a listing of the raw data.
+:::
+
+::: {focus-on="cr-chat" highlight="s1-safe,s1-mv"}
+### A separate command
+
+`mv -n` never overwrites a file.
+:::
+
+::: {focus-on="cr-chat" highlight="s1-plotted"}
+### Results already seen
+
+A choice made before seeing the results counts as planned.
+:::
+
+::: {focus-on="cr-chat" highlight="s1-summaries,s1-agents"}
+### Summaries only
+
+The researcher sets what the agent may see, and `AGENTS.md` keeps the rule.
+:::
+
+::: {focus-on="cr-chat" highlight="s1-render"}
+### Structure without samples
+
+Counts and quantiles reach the model, never a single trial.
+:::
+
+::: {focus-on="cr-chat" highlight="s1-causes"}
+### The baseline
+
+After baseline correction, values at onset should be near zero.
+:::
+
+::: {focus-on="cr-chat" highlight="s1-recommend"}
+### Cleaning options
+
+The agent recommends, the researcher chooses.
+:::
+
+::: {focus-on="cr-chat" highlight="s1-reason"}
+### Decision record
+
+A missing reason is marked, never invented.
+:::
+
+::: {focus-on="cr-chat" highlight="s2-welcome,s2-read"}
+## Modelling the time course
+
+The new session has no chat history. The hook gives it the project's rules.
+
+:::
+
+::: {focus-on="cr-chat" highlight="s2-gamm"}
+### Generalised additive mixed models
+
+A GAMM fits the whole curve instead of one peak.
+:::
+
+::: {focus-on="cr-chat" highlight="s2-deviation"}
+### A change of plan
+
+The switch is a deviation, recorded before anyone sees the contrast.
+:::
+
+::: {focus-on="cr-chat" highlight="s2-independent,s2-ar"}
+### Correlated samples
+
+Samples 100 ms apart are not independent.
+:::
+
+::: {focus-on="cr-chat" highlight="s2-code"}
+### The model in R
+
+A reference curve, a difference curve and one curve per participant and condition.
+:::
+
+::: {focus-on="cr-chat" highlight="s2-invented,s2-rate"}
+### False positives
+
+The agent tested the model on data without a difference.
+:::
+
+::: {focus-on="cr-chat" highlight="s2-window,s2-figure"}
+### Listening in noise
+
+The pupil is larger in noise from `r reliable[1]` ms on.
+:::
+
+::: {focus-on="cr-chat" highlight="s2-known"}
+### After the results
+
+The agent's own choices need approval too.
+:::
+
+::: {focus-on="cr-chat" highlight="s3-welcome,s3-approve"}
+## Checking and sharing
+
+The record says that this approval came after the results.
+
+:::
+
+::: {focus-on="cr-chat" highlight="s3-reproduce"}
+### Reproduction
+
+`reproduce` reruns every step in a fresh copy and compares the saved tables.
+:::
+
+::: {focus-on="cr-chat" highlight="s3-name,s3-history"}
+### Anonymous review
+
+Share an archive, not the repository.
+:::
+
+::: {focus-on="cr-chat" highlight="s3-log"}
+### Session log
+
+Each session is one row in `ai_usage.csv`.
+:::
+
+::: {focus-on="cr-chat" highlight="s3-decided,s3-authors"}
+### Statement on AI use
+
+Only the authors can confirm what they checked.
+:::
+
+::::::
+
+:::: {.ending .column-screen}
+::: {.page-slide .refs}
+## References
+
+The sessions simulate research with the linguistics-agents skill 1.0.1. Woof 3.14.15 and Sausage Dog 2.7 are invented names for the harness and the model. Each session begins with the project files and no previous conversation. The pupil data are simulated (`pupil_noise` from simling), and the results come from running R on them. Paths start at `listening_effort/`. The researcher has the presenter's name.
+
+- {{< var agents >}}
+- {{< var simling >}}
+:::
+::::
+
+:::: {.ending .column-screen}
+::: {.page-slide}
+## Workshop materials
+
+[Part 3](03_workshop_materials.html) covers installation, commands, project files and troubleshooting.
+
+`r part_qr("03_workshop_materials.html", "QR code linking to the workshop materials", '<span class="title-note before"><span class="handwritten">Thank you!</span></span>Workshop materials')`
+:::
+
+```{=html}
+<div class="footer footer-default"><p><a href="01_introduction.html">Introduction</a> <a href="https://github.com/mcanzi/lrca" target="_blank" rel="noopener">Workshop code and data</a></p></div>
+```
+::::

@@ -1,0 +1,388 @@
+---
+title: "Workshop materials"
+subtitle: "Example studies, coding tools and project files"
+footer: "[Contents](#contents)"
+incremental: false
+---
+
+# Examples and tools
+
+{{< include _deck.qmd >}}
+
+::: {.fact}
+`Did you know:` the predators of sifakas at Bezà Mahafaly include Madagascar harrier hawks, Madagascar buzzards, domestic dogs, wildcats, Dumeril's ground boas and, now and then, the fossa.
+
+{{< var chenCredit >}}
+:::
+
+## Contents
+
+| Task | Slides |
+|:---|:---|
+| Install Posit Assistant | [RStudio](#posit-rstudio), [terminal](#posit-terminal) |
+| Use GWDG's free models | [Access](#gwdg), [RStudio](#gwdg-posit), [terminal](#gwdg-terminal) |
+| Set up Posit Assistant | [Skill](#posit-skill), [permissions](#posit-assistant) |
+| Use Claude Code or Codex | [Installation](#installation), [hooks](#configuration) |
+| Use a chat | [Claude.ai](#claude-ai) |
+| Manage project notes | [Memory](#memory) |
+| Try a study | [Scripts](#the-scripts), [example study](#an-example-study), [preview another study](#previewing-another-study) |
+| Work with restricted data | [Example request](#a-request-for-a-restricted-study), [invented data](#invented-data), [inspection](#inspection-checks) |
+| Check the analysis | [Change of plan](#decision-record), [approval](#approval-and-registration-of-the-change), [false positives](#a-false-positive-check) |
+| Reproduce the results | [Study plan](#study-plan), [lock file](#the-lock-file), [rerun](#rerun) |
+| Prepare for review | [Session log](#session-log), [check references](#checking-references), [archive](#reviewing-the-archive) |
+| Find help | [Troubleshooting](#troubleshooting), [workshop links](#workshop-links), [references](#references) |
+
+## Installing Posit Assistant in RStudio {#posit-rstudio}
+
+[Posit Assistant](https://assistant.posit.co/downloads/rstudio/) is a coding agent for RStudio, Positron and the terminal. It works with GWDG's free models, so you need no subscription.
+
+1. Install [R](https://cloud.r-project.org) and the current version of [RStudio](https://docs.posit.co/ide/user/download.html).
+2. Open RStudio and click the Posit Assistant icon at the top right of the toolbar.
+3. Click Install Posit Assistant in the pane that opens.
+4. If you are asked whether you trust the workspace, agree only for your own projects.
+
+Recent versions of Positron already include Posit Assistant.
+
+## Installing Posit Assistant in the terminal {#posit-terminal}
+
+The [terminal version](https://assistant.posit.co/downloads/tui/) is called `pa`. Posit offers it as a development build, so it changes often.
+
+On macOS or Linux, run this command. It may ask for your computer password.
+
+```sh
+curl -fsSL https://assistant.posit.co/builds/install-tui.sh | bash
+```
+
+On Windows, run this command in PowerShell.
+
+```powershell
+$env:ADD_TO_PATH = "1"; irm https://assistant.posit.co/builds/install-tui.ps1 | iex
+```
+
+Open a new terminal, go to your project folder with `cd` and start the agent with `pa`.
+
+## GWDG access at the University of Konstanz {#gwdg}
+
+GWDG’s [Chat AI Free](https://docs.ai.gwdg.de/en/procurement/chatai_free/index.html) lets you try agentic coding at no cost. GWDG [does not store](https://docs.ai.gwdg.de/en/services/chat-ai/usage/faq/index.html) the messages sent to the models it hosts.
+
+1. Open [Academic Cloud](https://academiccloud.de/), click Login and choose Federated Login.
+2. Search for Konstanz, select University of Konstanz and sign in with your university account.
+3. Open the [SAIA API key dashboard](https://saia.gwdg.de/keys). Activate access if prompted. Use your existing key or create one and copy it. Keep it private.
+
+GWDG’s [default limits](https://docs.ai.gwdg.de/en/services/saia/technical/api/basics/index.html) are 800 API requests per day, 400 per hour and one per second. One coding task can use several requests.
+
+## Connecting RStudio to GWDG {#gwdg-posit}
+
+1. In RStudio, open the gear menu of Posit Assistant and choose [Configure AI providers](https://assistant.posit.co/docs/getting-started/providers/).
+2. Choose Add provider or engine (or Add provider), then Add custom provider.
+3. Enter the settings below and select Add provider.
+4. In the chat, select `qwen3-coder-next` or `glm-5.3-flash`, which GWDG [suggests](https://docs.ai.gwdg.de/en/user/ai-services/coco-ai/agentic_coding/index.html) for coding agents.
+
+| Field | Value |
+|:---|:---|
+| Provider name | GWDG |
+| Provider type | OpenAI Compatible |
+| Base URL | `https://chat-ai.academiccloud.de/v1` |
+| API key | Paste your personal SAIA key |
+
+## Connecting the terminal to GWDG {#gwdg-terminal}
+
+If GWDG is already connected in RStudio, the terminal uses the same connection. Start the agent with `pa -m GWDG/qwen3-coder-next`.
+
+Without RStudio, save GWDG's address first. Use the first line on macOS (with `~/.bashrc` on Linux) and the second in PowerShell on Windows.
+
+```sh
+echo 'export OPENAI_COMPATIBLE_BASE_URL=https://chat-ai.academiccloud.de/v1' >> ~/.zshrc
+setx OPENAI_COMPATIBLE_BASE_URL https://chat-ai.academiccloud.de/v1
+```
+
+1. Open a new terminal, start `pa`, answer the question about trust and press Ctrl+O.
+2. Select OpenAI Compatible, press Enter and paste your SAIA key.
+3. Close `pa` and start it again with `pa -m openai-compatible/qwen3-coder-next`.
+
+## Adding the skill to Posit Assistant {#posit-skill}
+
+Run these lines in the R console. The first installs the packages that the skill's project tools need. The tools also need [Git](https://git-scm.com).
+
+```r
+install.packages(c("fs", "jsonlite", "processx", "digest", "zip", "curl", "stringi", "xml2"))
+
+release <- "https://github.com/mcanzi/linguistics-agents/releases/latest/download/"
+skill <- tempfile(fileext = ".zip")
+download.file(paste0(release, "linguistics-agents.zip"), skill, mode = "wb")
+unzip(skill, exdir = fs::path_home(".agents", "skills"))
+```
+
+Start a new conversation in RStudio or the terminal and type `/linguistics-agents`.
+
+## Permissions in Posit Assistant {#posit-assistant}
+
+Posit (2026) describes how Posit Assistant runs and which permissions it needs.
+
+- Skills in the project's `.agents/skills/` folder work only in that project
+- Project hooks in `.posit/assistant/settings.json` run only in a [trusted workspace]{.hl}. Use `/trust` to mark the workspace as trusted
+- If a hook crashes or times out, the action goes ahead
+- Apart from GWDG, it works with Posit AI Pass and other providers, most of them with an API key. A Claude Pro or Max subscription does not provide access
+
+## Claude Code and Codex {#installation data-mascot="lie"}
+
+If you already use Claude Code, add the skill from the plugin marketplace.
+
+```sh
+claude plugin marketplace add mcanzi/linguistics-agents
+claude plugin install linguistics-agents@linguistics-agents
+```
+
+Codex reads the same folder as Posit Assistant, `~/.agents/skills/`. Use the [R code](#posit-skill) or copy the skill from a clone.
+
+```sh
+git clone https://github.com/mcanzi/linguistics-agents.git
+mkdir -p ~/.agents/skills
+cp -R linguistics-agents/skills/linguistics-agents ~/.agents/skills/
+```
+
+## Hooks in Claude Code and Codex {#configuration}
+
+Setup writes the project settings and adds hooks for the selected tools.
+
+| File | Setting |
+|:---|:---|
+| `tools/config.json` | Project settings, including personal data mode |
+| `.claude/settings.json` | Claude Code hooks |
+| `.codex/hooks.json` | Codex hooks |
+
+Both tools call `Rscript --vanilla tools/run.R hook` with the harness name. Codex runs the hooks only once you open `/hooks` (Settings > Hooks in the app) and trust them. In Claude Code, start a new session and check `/hooks`.
+
+## Claude.ai {#claude-ai}
+
+Upload `linguistics-agents.zip` from the [latest release](https://github.com/mcanzi/linguistics-agents/releases/latest) under Plugins, with code execution turned on. The chat cannot run project checks on your computer.
+
+- The skill provides complete files to download. It asks for the output of your run and does not predict what the code prints
+- Each reply with code ends with a line for you to add to `ai_usage.csv`
+
+```{.r-output}
+2026-12-26,Claude.ai,,Claude Opus 5.5,1.0.1,,plotting code for the vowel chart
+```
+
+## Memory
+
+Some tools save notes about you and your projects for later sessions. Collaborators may have no access to those notes.
+
+- Claude Code keeps an automatic memory for each project, on by default. Turn it off with `/memory` or `"autoMemoryEnabled": false`
+- Codex has local memories, off by default
+- Posit Assistant writes to `~/.posit/assistant/AGENTS.md` with `/savememory user`
+
+The skill leaves these settings to you. Project facts go into `AGENTS.md`, `decisions.md` or the README, where everyone can read them.
+
+## The scripts
+
+| Command | What it does |
+|:---|:-------|
+| `new_project` | sets up a project or an example study |
+| `hook` | runs when a session starts, before the agent runs a command or changes a file, and when it stops |
+| `check_project` | checks staged files before each commit |
+| `ai_log` | keeps `ai_usage.csv` and drafts the disclosure |
+| `workflow` | `preview`, `doctor`, `check`, `reproduce` and `archive` |
+| `references` | compares each reference with its DOI record |
+
+Use `Rscript --vanilla scripts/run.R` for `new_project` in the skill folder and `Rscript --vanilla tools/run.R` for the other commands in the study folder. No agent or AI account is needed.
+
+## An example study
+
+`linguistics-agents` includes three example studies. Each has data, decisions, code, expected tables and a short paper. This one needs Git, Quarto and the R package `renv`. Run the commands from the root of a [clone](#installation). The new folder must be outside any Git repository.
+
+```sh
+cd skills/linguistics-agents
+Rscript --vanilla scripts/run.R new_project ../../../rt-study --example experiment
+cd ../../../rt-study
+Rscript --vanilla tools/run.R workflow preview
+Rscript --vanilla tools/run.R workflow doctor
+Rscript --vanilla tools/run.R workflow check
+Rscript --vanilla tools/run.R workflow reproduce
+```
+
+Edit a saved result in `output/` and run `reproduce` again.
+
+## Previewing another study
+
+Return to the root of your trusted `linguistics-agents` clone to preview another study before running its code.
+
+```sh
+Rscript --vanilla skills/linguistics-agents/scripts/run.R workflow preview ../study
+```
+
+The preview lists the files, package setup, commands in order and expected results. It runs without opening the data or executing the study code, even when the researchers withhold the data.
+
+Review the scripts, hooks and package sources first. The reproduction runs the study code with your permissions.
+
+## A request for a restricted study
+
+Try this prompt with invented data.
+
+::: {.prompt}
+I have a pupil export with the columns participant, condition, trial, time and pupil. Write R code that counts the trials of each participant in each condition and the missing samples in each condition. Use invented examples to test it. I will run the script on the actual data myself.
+:::
+
+. . .
+
+If the script fails, reproduce the error with an invented value. Check the message for paths or values before asking for help.
+
+## Invented data
+
+The agent tested every script on invented data before it ran on the real file. The script that writes them starts like this.
+
+```r
+# Writes tests/invented/pupil_invented.csv: INVENTED data with the same layout as
+# the lab export, for testing analysis code without opening the real file.
+# None of these values come from participants.
+set.seed(2026)
+time <- seq(0, 3000, by = 100)
+for (p in sprintf("X%02d", 1:4)) {  # "X" codes, so they cannot be mistaken for real ones
+```
+
+The participant codes X01 to X04 cannot be confused with the codes in the export.
+
+## Inspection checks
+
+`analysis/01_inspect.qmd` checked the export without printing a sample. These results reached the agent.
+
+| Check | Result |
+|:----|:----|
+| Rows and trials | 17,856 rows: 24 participants, 2 conditions, 12 trials each, 31 samples per trial |
+| Missing values and repeated rows | None |
+| `trial_id` | 576 values, one for each trial, so it does not identify the sentence |
+| Value at 0 ms | Middle 90% of trials from −44 to +41, against a median trial maximum of 235 |
+| Time of each trial's maximum | All between 500 and 2400 ms, none in the last 300 ms |
+
+## The change of plan in `decisions.md` {#decision-record}
+
+| Column | Entry |
+|:---|:-------|
+| Date | 2026-12-26 |
+| Analysis | primary analysis: outcome (`02_gamm.qmd`) |
+| Alternatives | (A) test the noise − quiet difference curve from a GAMM and describe the peaks; (B) estimate the difference in peak height and peak time by simulating from the GAMM; both, one primary |
+| Decision | (A) only: test the difference curve; peak height and time of each fitted curve are described, not tested |
+
+## Approval and registration of the change
+
+| Column | Entry |
+|:---|:-------|
+| Approved by | {{< meta researcher >}} |
+| Data or results seen | No noise–quiet contrast seen by anyone (researcher, 2026-12-26); pooled summaries in `01_inspect.qmd` only |
+| Registration | Deviation. Planned before data collection: a larger and later peak in noise than in quiet. Now: whether the curves differ in level or shape over 0–3000 ms. Decided before any contrast was seen |
+
+## A false-positive check
+
+On the invented file, which has no difference between the conditions, the level test gave p = .002. The agent then wrote `tests/null_check_gamm.R`.
+
+- 200 invented data sets for each of two kinds of noise, at the size of the study: 24 participants and 12 trials per condition
+- No difference between quiet and noise
+- Either test rejected in 0 and 1 of the 200 data sets, against an allowed 5%
+
+The agent invented both kinds of noise, so the check is reassuring at most.
+
+## Study plan
+
+The study plan in `study.json` specifies the inputs, the order of the commands and the expected files. This excerpt omits some entries.
+
+```json
+"inputs": {"data/raw/pupil_noise.csv": {
+  "source": "Lab export of the listening-effort experiment (blinks interpolated, …)",
+  "version": "Collection date to be added by the researcher",
+  "sha256": "a1f192b8afb3…8b11a191bc"}},
+"steps": {
+  "tests": ["Rscript", "-e", "testthat::test_dir('tests/testthat')"],
+  "inspect": ["quarto", "render", "analysis/01_inspect.qmd"],
+  "gamm": ["quarto", "render", "analysis/02_gamm.qmd"]},
+"results": {
+  "gamm_tests": {"path": "output/gamm_tests.csv", "step": "gamm"}, …}
+```
+
+The agent left the collection date for the researcher to fill in.
+
+## The lock file
+
+Installing itsadug, the agent updated `renv.lock` with `renv::snapshot()`.
+
+```{.r-output}
+- codetools       [0.2-20 -> *]
+- foreign         [0.8-92 -> *]
+- KernSmooth      [2.23-27 -> *]
+…
+- itsadug         [* -> 2.5]
+- plotfunctions   [* -> 1.5]
+```
+
+`-> *` marks a package that the snapshot removed from the lock file because no script loads it. The agent reported that 11 recommended packages, such as boot and MASS, left the lock file.
+
+## Rerunning the analysis {#rerun}
+
+`Rscript --vanilla tools/run.R workflow check` checks the project files, session purposes, package versions and data documentation. If the project has a study plan, it also checks input hashes, expected files and the decision record.
+
+`Rscript --vanilla tools/run.R workflow reproduce` restores the packages, runs every step in a fresh copy and compares each result. [Part 2](02_working_with_the_skill.html#checking-and-sharing) shows its output.
+
+In Part 2, all three tables matched byte for byte. On another computer the last digits of the model results could differ, so you can set a [tolerance]{.hl} for each estimate column and keep counts exact.
+
+## Session log
+
+[Part 2](02_working_with_the_skill.html) shows the entry for the second session in `ai_usage.csv`. These are the other two. The sessions are simulated, and Woof and Sausage Dog are invented names.
+
+```{.r-output}
+date,tool,tool_version,model,skill_version,session,purpose
+2026-12-26,Woof,3.14.15,sausage-dog-2-7,1.0.1,acdcdd8c-…,
+  "Project setup; summary-only inspection of the pupil export (01_inspect.qmd,
+  tests on invented data); recorded cleaning decisions 1-4"
+2026-12-26,Woof,3.14.15,sausage-dog-2-7,1.0.1,19096eed-…,
+  "recorded the researcher's approval of the GAMM implementation details …;
+  wrote study.json; ran the reproduction; checked the archive for identifying
+  terms; drafted the AI-use statement"
+```
+
+The sessions made five commits, each after the researcher agreed. The project checks passed before each commit, and all five remained local.
+
+## Checking references
+
+The agent proposed three papers on GAMMs and checked their DOIs with the project's tool.
+
+```{.r-output}
+References: 3. DOIs asked: 3.
+Every DOI matches its record.
+```
+
+A matching DOI shows that the paper exists. The agent had not read the papers, so it asked for copies before quoting them.
+
+## Reviewing the archive
+
+Run the archive command from the study folder with `--anonymous` to check the file list for identifying information. `--hide` adds a name or an institution to the search.
+
+```sh
+Rscript --vanilla tools/run.R workflow archive --anonymous --hide "Name Surname"
+```
+
+Inspect the files yourself. [Part 2](02_working_with_the_skill.html#checking-and-sharing) shows what such a review finds.
+
+## Troubleshooting
+
+| Problem | What to check |
+|:---|:---|
+| A project hook refuses a file move | Run the move on its own from the project root, as in [Part 2](02_working_with_the_skill.html). |
+| Quarto is not found | Quarto may only be installed inside RStudio. Give the agent its path. |
+| `renv` reports the project out of sync | Run `renv::status()` and decide about each package before a snapshot. |
+| `reproduce` reports a result that differs | Check the saved table against the script and the decision record. If the change was intentional, document the reason and regenerate the affected results. |
+| The archive command stops | Check the list of missing files, such as `LICENSE`. |
+
+## Workshop links
+
+- [Part 1, introduction](01_introduction.html)
+- [Part 2, working with the skill](02_working_with_the_skill.html)
+- [Workshop code and data](https://github.com/mcanzi/lrca)
+- [Example studies](https://github.com/mcanzi/linguistics-agents#example-studies) and [research guides](https://github.com/mcanzi/linguistics-agents/blob/v1.0.1/skills/linguistics-agents/SKILL.md#daily-work)
+
+You can also ask the agent to walk you through the simling agreement example.
+
+## References {.refs}
+
+- {{< var agents >}}
+- {{< var simling >}}
+- {{< var posit >}}
+- {{< var chen >}}

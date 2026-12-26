@@ -1,0 +1,45 @@
+author: "Dr Massimiliano Canzi"
+
+css: fonts.css
+embed-resources: true
+html-math-method: plain
+highlight-style: zenburn
+fig-width: 10
+fig-height: 4.2
+fig-align: center
+
+include-in-header: theme.html
+filters:
+  - theme.lua
+
+format:
+  revealjs:
+    theme: [dark, theme.scss]
+    width: 1050
+    height: 700
+    incremental: true
+    transition: fade
+    background-transition: fade
+    transition-speed: fast
+    navigation-mode: linear
+    slide-number: c/t
+    show-slide-number: all
+    controls: true
+    controls-layout: bottom-right
+    controls-tutorial: true
+    fragment-in-url: true
+    pdf-separate-fragments: true
+    touch: true
+    menu: false
+    center-title-slide: true
+    auto-stretch: false
+    code-line-numbers: false
+
+execute:
+  warning: false
+  message: false
+
+knitr:
+  opts_chunk:
+    comment: ""
+    out.width: "100%"

@@ -1,0 +1,3 @@
+"test","term","estimate_or_edf","se_or_ref_df","statistic","statistic_type","p","p_bonferroni"
+"level: noise - quiet (parametric)","cond_ordnoise",54.4007950791829,9.05644132962981,6.006862198864,"t",1.9290565622131e-09,3.85811312442619e-09
+"shape: noise - quiet (difference smooth)","s(time_ms):cond_ordnoise",7.09223356830318,7.38316150147981,17.2038783482804,"F",0,0

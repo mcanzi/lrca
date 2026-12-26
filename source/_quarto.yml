@@ -1,0 +1,16 @@
+project:
+  output-dir: ../docs
+  render:
+    - "[0-9][0-9]_*.qmd"
+
+metadata-files:
+  - theme.yml
+
+execute:
+  echo: true
+
+researcher: "Massimiliano Canzi"
+
+format:
+  revealjs:
+    theme: [dark, theme.scss, workshop.scss]

@@ -1,0 +1,7 @@
+```{r}
+#| label: setup
+#| include: false
+library(tidyverse)
+
+source("slides_setup.R", local = knitr::knit_global())
+```

@@ -1,0 +1,889 @@
+---
+title: "Linguistic research with coding agents"
+title-notes:
+  before: "Is reproducible"
+  after: "possible?"
+subtitle: "A workshop on the linguistics-agents skill"
+fig-height: 5.2
+footer: "Linguistic research with coding agents"
+---
+
+## Today
+
+{{< include _deck.qmd >}}
+
+```{r}
+#| include: false
+horizons <- read_csv("data/metr_time_horizons.csv", show_col_types = FALSE)
+swe_bench <- read_csv("data/swe_bench_full.csv", show_col_types = FALSE)
+estimates <- read_csv("data/team_estimates.csv", show_col_types = FALSE)
+teams <- n_distinct(estimates$team)
+reliable_teams <- n_distinct(estimates$team[estimates$found_effect == "yes"])
+```
+
+| Part | Topics |
+|:----|:-------|
+| 1. Introduction | Coding agents, reproducibility, the skill and data privacy |
+| 2. [Working with the skill](02_working_with_the_skill.html) | Three simulated sessions on a listening experiment |
+| 3. [Workshop materials](03_workshop_materials.html) | Installation, commands, project files and troubleshooting |
+
+# Coding agents
+
+::: {.fact}
+`Did you know:` Verreaux's sifakas growl or give their "tchi-fak" call when they meet a predator on the ground, such as a fossa, and roar at birds of prey. The tchi-fak call gave the sifaka its name.
+
+{{< var chenCredit >}}
+:::
+
+## Models and agents
+
+A [language model]{.hl} predicts the next token, a word or part of a word.
+
+. . .
+
+A [coding agent]{.hl} runs a model in a loop. It reads files, runs commands and decides its next step from the output.
+
+. . .
+
+The [harness]{.hl} is the program around the loop. It gives the model tools and decides what needs your approval.
+
+## The model loop
+
+```{r}
+#| label: chat-chart
+#| echo: false
+#| results: asis
+durations <- c(71, NA, 85)
+measured_mean <- mean(durations, na.rm = TRUE)
+vowel_request <- "Calculate the mean vowel duration in milliseconds. Use the available measurements."
+chat_nodes <- node_table(
+  "you", 3.8, 2, "you", mist,
+  "model", 8.7, 2, "the model", pandan
+)
+chat_actions <- c(
+  vowel_request,
+  "The model writes mean(c(71, NA, 85)). You copy it into R and run it.",
+  sprintf("R returns %s. You paste the output into the chat.", mean(durations)),
+  sprintf("The model adds na.rm = TRUE. You run the command again and R returns %g.", measured_mean)
+)
+chat_links <- link_table(
+  "you", "model", "request",
+  "model", "you", "R command",
+  "you", "model", "NA",
+  "model", "you", "na.rm = TRUE"
+) |>
+  mutate(step = seq_along(chat_actions))
+svg_chart("diagram-chart", paste(chat_actions, collapse = " "),
+          body = svg_diagram(provider_zones, chat_nodes, chat_links, split = 6.95, captions = chat_actions, transient = TRUE, bend = 0.13))
+```
+
+## The agent loop
+
+```{r}
+#| label: loop-chart
+#| echo: false
+#| results: asis
+loop_nodes <- node_table(
+  "you", 0.75, 2.75, "you", mist,
+  "harness", 4.2, 2.75, "the harness", hornbill,
+  "tools", 4.2, 0.55, "tools: files,\ncommands, R", mist,
+  "model", 9.15, 2.75, "the model", pandan
+)
+loop_actions <- c(
+  vowel_request,
+  "The harness runs Rscript -e 'mean(c(71, NA, 85))' in the terminal.",
+  sprintf("R returns %s. The harness sends the output to the model.", mean(durations)),
+  "The model adds na.rm = TRUE and the terminal runs the command again.",
+  sprintf("The agent reports a mean duration of %g ms for the two measured vowels.", measured_mean)
+)
+loop_links <- link_table(
+  "you", "harness", "request",
+  "harness", "model", "request",
+  "model", "harness", "R command",
+  "harness", "tools", "runs R if allowed",
+  "tools", "harness", "NA",
+  "harness", "model", "output",
+  "model", "harness", "na.rm = TRUE",
+  "harness", "tools", "runs R if allowed",
+  "tools", "harness", paste(measured_mean, "ms"),
+  "harness", "you", "result"
+) |>
+  mutate(step = rep(seq_along(loop_actions), each = 2))
+svg_chart("diagram-chart", paste(loop_actions, collapse = " "),
+          body = svg_diagram(provider_zones, loop_nodes, loop_links, split = 7.85, captions = loop_actions, transient = TRUE, bend = 0.13))
+```
+
+## Context and stateless models
+
+The model is [stateless]{.hl}. It remembers nothing between calls. Its [context]{.hl} is the input of one call (OpenAI, n.d.).
+
+. . .
+
+After R returns `NA`, the harness sends your request, the command and the `NA` again.
+
+. . .
+
+The [context window]{.hl} caps the tokens of one call, input and output. Every earlier message counts again as input.
+
+## Token use across model calls
+
+```{r}
+#| label: token-use
+#| echo: false
+#| results: asis
+calls <- tibble(
+  call = c("Your request", "R returns NA", "R returns the mean"),
+  new = c(100, 50, 50),
+  output = 50,
+  history = lag(cumsum(new + output), default = 0),
+  total = history + new + output
+)
+token_px <- 1.84
+token_x <- function(tokens) 262 + tokens * token_px
+bar_top <- c(124, 234, 344)
+bar_height <- 62
+token_rect <- function(from, to, y, class) svg_rect(token_x(from), y, (to - from) * token_px, bar_height, class)
+call_parts <- function(i) {
+  with(calls[i, ], tibble(part = c("history", "new", "output"),
+                          from = c(0, history, history + new),
+                          to = c(history, history + new, total))) |>
+    filter(to > from)
+}
+legend <- tibble(part = c("history", "new", "output"), x = c(0, 352, 528),
+                 label = c("Earlier input and output", "New input", "New output"))
+grid_ticks <- seq(0, 400, by = 100)
+call_groups <- map_chr(seq_len(nrow(calls)), \(i) {
+  parts <- call_parts(i)
+  middle <- bar_top[i] + bar_height / 2
+  carry <- if (i > 1) {
+    earlier <- call_parts(i - 1)
+    paste0('<g class="carry">',
+           paste(token_rect(earlier$from, earlier$to, bar_top[i], paste0("part-", earlier$part)), collapse = ""),
+           token_rect(0, calls$history[i], bar_top[i], "part-history merged"), "</g>")
+  } else ""
+  grown <- filter(parts, part != "history")
+  sprintf('<g class="call fragment custom%s">%s%s%s%s</g>',
+          if (i > 1) " carries" else "", carry,
+          paste(token_rect(grown$from, grown$to, bar_top[i], paste0("bar-grow part-", grown$part)), collapse = ""),
+          paste(svg_text(token_x((parts$from + parts$to) / 2), middle, parts$to - parts$from,
+                         paste0("value inside at-", parts$part)), collapse = ""),
+          svg_text(token_x(calls$total[i]) + 12, middle, calls$total[i], "value at-total"))
+})
+alt <- sprintf("With the full history, the three calls use %s and %d tokens. Of the %d tokens in total, %d come from earlier calls.",
+               paste(head(calls$total, -1), collapse = ", "), last(calls$total), sum(calls$total),
+               sum(calls$history))
+svg_chart("token-chart", alt, 502, c(
+  svg_text(0, 24, "Illustrative counts with the full history on each call", "note small-text"),
+  svg_rect(legend$x, 55, 22, 22, paste0("part-", legend$part)),
+  svg_text(legend$x + 32, 66, legend$label, "legend small-text"),
+  svg_line(token_x(grid_ticks), token_x(grid_ticks), 108, 420, "grid"),
+  svg_text(token_x(grid_ticks), 452, grid_ticks, "note tick small-text"),
+  svg_text(token_x(200), 492, "Tokens per call", "axis-title"),
+  svg_text(242, bar_top + bar_height / 2, calls$call, "row-label small-text"),
+  call_groups
+), after = sprintf("[The three calls use %d tokens, %d of them repeated.]{.token-caption .fragment}",
+                   sum(calls$total), sum(calls$history)))
+```
+
+## Chat and agent
+
+| | Chat | Coding agent |
+|---|---|---|
+| What it sees | what you paste or upload | files it opens, tool output |
+| Where code runs | the provider's sandbox, if at all | your computer, with your permissions |
+| Who changes files | you, by copying | the agent |
+
+. . .
+
+An agent can delete files and commit changes. Instruction files give it the project rules, and automated checks restrict its commands.
+
+## Three harnesses
+
+| Harness | From | Runs in | Subscription |
+|---|---|---|---|
+| Claude Code | Anthropic | terminal, desktop app, IDEs | Claude plan or API key |
+| Codex | OpenAI | terminal, app, IDEs | ChatGPT plan or API key |
+| Posit Assistant | Posit | Positron, RStudio, terminal | Posit AI Pass or a provider's API key (Posit, 2026) |
+
+## SWE-bench scores
+
+SWE-bench has 2,294 GitHub issues from 12 Python projects. A patch solves an issue when the project's tests pass (Jimenez et al., 2024).
+
+```{r}
+#| label: swe-chart
+#| echo: false
+#| results: asis
+#| fig-height: 4.4
+swe_labels <- tribble(
+  ~system, ~label, ~label_date, ~label_y,
+  "RAG + Claude 2", "Claude 2, 1.96%", "2023-09-04", 12,
+  "SWE-agent + GPT 4 (1106)", "SWE-agent with GPT-4, 12.47%", "2024-03-14", 26.5,
+  "SWE-agent 1.0 (Claude 3.7 Sonnet)", "SWE-agent with Claude 3.7 Sonnet, 33.83%", "2024-12-20", 42.5,
+  "Sonar Foundation Agent + Claude 4.5 Opus", "Sonar agent with Claude Opus 4.5, 52.62%", "2025-09-13", 57
+) |>
+  mutate(label_date = as.Date(label_date))
+swe_points <- swe_bench |>
+  arrange(date, desc(resolved)) |>
+  mutate(y = resolved, frontier = resolved > lag(cummax(resolved), default = 0), era = if_else(date < as.Date("2024-01-01"), 1, 2)) |>
+  left_join(swe_labels, by = "system")
+animate_plot(
+  ggplot(swe_points, aes(date, y)) +
+    timeline_layers(swe_points) +
+    scale_x_date(limits = as.Date(c("2023-01-01", "2026-01-31")), date_breaks = "1 year", date_labels = "%Y") +
+    scale_y_continuous(limits = c(0, 60), breaks = seq(0, 60, by = 20), labels = \(y) paste0(y, "%")) +
+    timeline_style(c(frontier = "Best score so far", other = "Other system"), 0.98) +
+    labs(x = NULL, y = "Issues solved",
+         caption = "Companies submitted the last four scores,\nwhich SWE-bench (2026) has not checked."),
+  sprintf("Issues solved by %d systems on the full SWE-bench set. The best score rises from %.2f%% in October 2023 to %.2f%% in December 2025.",
+          nrow(swe_points), max(filter(swe_points, era == 1)$resolved), max(swe_points$resolved))
+)
+```
+
+## Measuring task length
+
+The [time horizon]{.hl} is the task length, in expert time, at which a model succeeds half the time.
+
+. . .
+
+Experts made over 800 timed attempts at 170 tasks (Kwa et al., 2025).
+
+## Time horizons
+
+```{r}
+#| label: horizon-chart
+#| echo: false
+#| results: asis
+#| fig-height: 5.2
+named <- c(
+  gpt2 = "GPT-2", gpt_4 = "GPT-4", claude_3_7_sonnet_inspect = "Claude 3.7 Sonnet",
+  o3_inspect = "o3", claude_mythos_preview_early_inspect = "Claude Mythos Preview"
+)
+nudges <- tribble(
+  ~model, ~nx, ~ny,
+  "gpt2", 130, 0.45,
+  "gpt_4", -450, 0,
+  "claude_3_7_sonnet_inspect", -500, 0.35,
+  "o3_inspect", -330, 0.55,
+  "claude_mythos_preview_early_inspect", -500, 0.3
+)
+era_ends <- as.Date(c("2023-12-31", "2025-04-30", "2026-12-31"))
+horizon_data <- horizons |>
+  left_join(nudges, by = "model") |>
+  mutate(label = unname(named[model]), date = release_date, era = findInterval(date, era_ends + 1) + 1,
+         y = p50_minutes, low = ci_low_minutes, high = ci_high_minutes,
+         label_date = date + nx, label_y = y * 10^ny)
+animate_plot(
+  ggplot(horizon_data, aes(date, y)) +
+    geom_hline(yintercept = 960, colour = moss, linetype = "dashed") +
+    annotate("text", as.Date("2019-03-01"), 1900, label = "16 hours", colour = muted, hjust = 0) +
+    timeline_layers(horizon_data) +
+    scale_x_date(limits = as.Date(c("2019-01-01", "2026-06-30")), date_breaks = "1 year", date_labels = "%Y") +
+    scale_y_log10(limits = c(0.005, 4000), breaks = c(1 / 60, 1, 15, 60, 240, 960),
+                  labels = c("1 s", "1 min", "15 min", "1 h", "4 h", "16 h")) +
+    timeline_style(c(frontier = "Frontier at release", other = "Other model"), 0.83) +
+    labs(x = NULL, y = "Time horizon (50%)"),
+  "Time horizons of language models by release date, on a log scale"
+)
+```
+
+## Reading the time horizons
+
+- Frontier horizons doubled about every seven months from 2019 to 2025 (Kwa et al., 2025)
+- From 2023 on, every 129 days, 104 to 158 (METR, 2026)
+- Claude Mythos Preview reaches 17 hours, or about three at 80% success. METR calls values above 16 hours unreliable and stopped updating in September 2026
+- The tasks are automatically scored software tasks. Models do worse on messier tasks (Kwa et al., 2025)
+
+## The jagged frontier
+
+Imagine two tasks that seem equally difficult to us. A model might succeed at one and fail at the other ([Mollick, 2023](https://www.oneusefulthing.org/p/centaurs-and-cyborgs-on-the-jagged)).
+
+```{r}
+#| label: jagged-frontier
+#| echo: false
+#| results: asis
+#| fig-height: 4.25
+tasks <- tibble(
+  x = c(-1, 1),
+  task = c("Write a sonnet", "Write a poem of\nexactly 50 words"),
+  result = c("Correct form", "Wrong word count"),
+  colour = c(pandan, orchid)
+)
+radius <- c(1.46, 1.12, 1.54, 0.81, 1.32, 1.04, 1.58, 1.12, 1.36, 0.64, 1.28, 0.75,
+            1.5, 1.06, 1.36, 0.93, 1.61, 0.87, 0.48, 0.64, 1.33, 0.87, 1.55, 1.07)
+angle <- seq(pi / 2, 5 * pi / 2, length.out = length(radius) + 1)
+boundary <- tibble(r = c(radius, radius[1]), x = r * cos(angle), y = r * sin(angle))
+ring <- tibble(angle = seq(0, 2 * pi, length.out = 181))
+animate_plot(
+  ggplot() +
+    geom_path(aes(cos(angle), sin(angle)), ring, colour = muted, linetype = "dashed") +
+    geom_point(aes(0, 0), colour = muted, size = 1.4) +
+    geom_segment(aes(x = x, xend = x * 1.8, y = 0, yend = 0), tasks, colour = muted) +
+    geom_text(aes(x * 2.64, 0.18, label = task), tasks, colour = mist, size = plot_text_size, size.unit = "pt") +
+    enter(geom_point(aes(x, 0), tasks, colour = mist, size = 4), "pop") +
+    enter(geom_path(aes(x, y), boundary, colour = pandan, linewidth = 1.2), "draw", 2, duration = 1.6) +
+    enter(geom_polygon(aes(x, y), boundary, fill = pandan, alpha = 0.16), "fade", 2, delay = 1.1) +
+    enter(geom_point(aes(x, 0, colour = colour), tasks, size = 5), "pop", 2, delay = 1.6) +
+    enter(geom_text(aes(x * 2.64, -0.3, label = result, colour = colour), tasks,
+                    size = plot_text_size, size.unit = "pt"), "fade", 2, delay = 1.6) +
+    scale_colour_identity() +
+    coord_fixed(xlim = c(-3.9, 3.9), ylim = c(-1.65, 1.65), expand = FALSE) +
+    theme_void(base_family = plot_font),
+  "Two poetry tasks sit on the same circle of apparent difficulty. The model's jagged boundary encloses the sonnet but leaves the exact word count outside."
+)
+```
+
+## Developer speed with AI tools
+
+Sixteen experienced developers fixed 246 issues in their own open-source projects. AI tools were allowed or not at random for each issue (Becker et al., 2025).
+
+```{r}
+#| label: developer-speed
+#| echo: false
+#| results: asis
+#| fig-height: 3.95
+speed <- tribble(
+  ~source, ~change,
+  "Economics experts' forecast", -39,
+  "Machine learning experts' forecast", -38,
+  "Developers' forecast", -24,
+  "Developers' estimate afterwards", -20,
+  "Measured", 19
+) |>
+  mutate(source = fct_rev(fct_inorder(source)), measured = change > 0)
+forecasts <- filter(speed, !measured)
+measured <- filter(speed, measured)
+speed_layers <- \(rows, colour, step) {
+  delay <- 0.13 * seq_len(nrow(rows))
+  list(
+    enter(geom_col(data = rows, fill = colour, width = 0.58), "grow", step, delay, duration = 0.6),
+    enter(geom_text(aes(-52, label = source), rows, colour = mist, hjust = 1), "fade", step, delay),
+    enter(geom_text(aes(change + 1.6 * sign(change), label = minus(sprintf("%+d%%", change)),
+                        hjust = if_else(measured, 0, 1)), rows, colour = mist), "fade", step, delay)
+  )
+}
+animate_plot(
+  ggplot(speed, aes(change, source)) +
+    speed_layers(forecasts, pandan, 2) +
+    speed_layers(measured, kingfisher, 3) +
+    geom_vline(xintercept = 0, colour = muted, linewidth = 0.7) +
+    annotate("text", c(-2, 2), 5.8, label = c("faster", "slower"), hjust = c(1, 0), colour = muted) +
+    scale_x_continuous(limits = c(-105, 28), breaks = seq(-40, 20, by = 20), labels = \(x) minus(paste0(x, "%"))) +
+    scale_y_discrete(limits = levels(speed$source), labels = NULL) +
+    coord_cartesian(ylim = c(0.5, 5.5), expand = FALSE, clip = "off") +
+    theme(panel.grid.major.y = element_blank(), plot.margin = margin(t = 24),
+          axis.title.x = element_text(hjust = 0.78, margin = margin(t = 12))) +
+    labs(x = "Change in completion time with AI tools", y = NULL),
+  sprintf("Change in completion time with AI tools. %s. Measured: %d%% longer.",
+          paste(sprintf("%s: %d%% shorter", forecasts$source, -forecasts$change), collapse = ". "), measured$change)
+)
+```
+
+## Invented packages
+
+Spracklen et al. (2025) generated 576,000 code samples with 16 models, in Python and JavaScript.
+
+```{r}
+#| label: package-chart
+#| echo: false
+#| results: asis
+#| fig-height: 1.6
+invented <- tibble(models = fct_rev(fct_inorder(c("Open models", "All models", "Commercial models"))),
+                   share = c(21.7, 19.7, 5.2))
+animate_plot(
+  ggplot(invented, aes(share, models)) +
+    enter(geom_col(fill = pandan, width = 0.64), "grow", duration = 0.6) +
+    enter(geom_text(aes(share + 0.5, label = sprintf("%.1f%%", share)), colour = mist, hjust = 0), "fade") +
+    scale_x_continuous(limits = c(0, 25), expand = c(0, 0)) +
+    theme(panel.grid = element_blank(), axis.text.x = element_blank(),
+          axis.text.y = element_text(colour = mist)) +
+    labs(x = NULL, y = NULL),
+  paste(sprintf("%s: %.1f%% of package names do not exist", invented$models, invented$share), collapse = ". ")
+)
+```
+
+[Nonexistent packages]{.hl} among 2.23 million package names, 205,474 distinct ones. 43% recurred in all ten repeats of a prompt.
+
+. . .
+
+Someone can later publish a package under an invented name, and an agent may install it. Check functions against the installed package and references against their DOIs.
+
+# Reproducibility in linguistics
+
+::: {.fact}
+`Did you know:` at Bezà Mahafaly in Madagascar, Verreaux's sifakas were about three times as likely to be vigilant when domestic dogs were near, twice as likely with livestock, and 1.6 times with people other than the observers. Passing vehicles made no difference.
+
+{{< var chenCredit >}}
+:::
+
+## Reproducibility terms
+
+| | Same data | Different data |
+|---|---|---|
+| Same analysis | [reproducible]{.hl} | [replicable]{.hl} |
+| Different analysis | [robust]{.hl} | [generalisable]{.hl} |
+
+. . .
+
+Definitions follow The Turing Way Community (2026). Terms vary by field, and the ACM reversed its definitions of reproducibility and replicability.
+
+. . .
+
+The workshop covers the least expensive check. An agent reruns the same analysis on the same data.
+
+## Measuring atypical word combinations
+
+Coretta et al. (2022) asked whether speakers mark an atypical word combination in their pronunciation. The data are 900 utterances from 30 German speakers.
+
+. . .
+
+The [acoustic measure]{.hl} is what to compare, such as duration or fundamental frequency (f0). The [measurement window]{.hl} is where the measurement starts and ends.
+
+```{r}
+#| label: window-chart
+#| echo: false
+#| results: asis
+utterances <- tribble(
+  ~row, ~y, ~adjective, ~colour_end,
+  "typical", 8, "gelben", 651,
+  "atypical", 74, "blauen", 735
+)
+sentence <- c(start = 137, adjective = 504, verb = 892, end = 1040)
+bar_text <- \(from, to, y, words, class = "inside") svg_text((from + to) / 2, y + 26, words, class)
+utterance <- \(u, words) paste0(
+  svg_text(120, u$y + 26, u$row, "row-label small-text"),
+  svg_rect(c(sentence[["start"]], sentence[["verb"]]), u$y, c(367, 148), 52, "bar rest"),
+  words,
+  bar_text(sentence[["start"]], sentence[["adjective"]], u$y, "… den Würfel auf der", "inside rest"),
+  bar_text(sentence[["adjective"]], u$colour_end, u$y, u$adjective),
+  bar_text(u$colour_end, sentence[["verb"]], u$y, "Banane"),
+  bar_text(sentence[["verb"]], sentence[["end"]], u$y, "ablegen", "inside rest"),
+  collapse = ""
+)
+word_bars <- \(u, from) {
+  widths <- \(end) c(end - sentence[["adjective"]], sentence[["verb"]] - end)
+  paste(sprintf('<g style="--from: %.3f">%s</g>', widths(from) / widths(u$colour_end),
+                svg_rect(c(sentence[["adjective"]], u$colour_end), u$y, widths(u$colour_end), 52,
+                         c("bar adjective grow-x", "bar noun grow-x"))), collapse = "")
+}
+bracket <- \(from, to, y, label) paste0(
+  sprintf('<g class="step fragment custom"><path class="bracket draw" pathLength="1" d="M%d %dv12H%dv-12"/>', from, y, to),
+  svg_text((from + to) / 2, y + 36, label, "axis-title fade delay-3"), "</g>")
+typical <- utterances[1, ]
+atypical <- utterances[2, ]
+svg_chart("window-chart", "In the typical utterance, the adjective and the noun have similar durations. In the atypical one the adjective is longer and the noun shorter, and both sentences have the same duration.", 256, c(
+  '<g class="step fragment custom">',
+  sprintf('<g class="fade">%s</g>', utterance(typical, word_bars(typical, typical$colour_end))),
+  sprintf('<g class="fade delay-5">%s</g>', utterance(atypical, word_bars(atypical, typical$colour_end))),
+  "</g>",
+  svg_text(sentence[["start"]], 170, "Illustrative durations", "note small-text"),
+  bracket(sentence[["adjective"]], atypical$colour_end, 134, "window on the adjective: longer"),
+  bracket(sentence[["start"]], sentence[["end"]], 210, "window on the sentence: same duration")
+))
+```
+
+## One data set analysed by 46 teams
+
+- Every analysis was unique: f0, duration, intensity or formants, over segments, words, phrases or sentences
+- `r reliable_teams` of the `r teams` teams in the meta-analysis (`r round(100 * reliable_teams / teams)`%) reported at least one reliable effect (Coretta et al., 2022)
+- Estimates varied with the measurement window and acoustic measure. Prior beliefs, years since the PhD and peer ratings did not explain them
+
+## Estimates from `r teams` teams
+
+```{r}
+#| label: team-chart
+#| echo: false
+#| results: asis
+#| fig-height: 5.2
+measures <- c("f0", "duration", "intensity", "formants", "other")
+sorted <- estimates |>
+  arrange(estimate) |>
+  mutate(rank = row_number(), row = match(outcome, measures), delay = 3 * rank / n())
+ends <- sorted[c(1, nrow(sorted)), ]
+curve_marks <- \(shown, colour, step) enter(geom_point(data = shown, colour = colour, size = 2.8), "pop", step, shown$delay)
+row_marks <- \(shown, colour, step) {
+  enter(geom_linerange(aes(ymin = row - 0.35, ymax = row + 0.35), shown, colour = colour, linewidth = 1), "fade", step, shown$delay)
+}
+coloured <- list(list(sorted, moss, 1), list(filter(sorted, outcome == "f0"), pandan, 2),
+                 list(filter(sorted, outcome == "duration"), hornbill, 3))
+curve <- ggplot(sorted, aes(rank, estimate)) +
+  geom_hline(yintercept = 0, colour = muted, linewidth = 0.7) +
+  lapply(coloured, \(layer) do.call(curve_marks, layer)) +
+  enter(geom_text(aes(rank + c(3, -3), label = minus(sprintf("%.2f", estimate)), hjust = c(0, 1)), ends,
+                  colour = mist), "fade", delay = ends$delay) +
+  annotate("text", 5, 0.8, label = sprintf("%d estimates in ascending order", nrow(sorted)), hjust = 0, colour = muted) +
+  scale_y_continuous(breaks = seq(-0.5, 1, by = 0.5), labels = \(y) minus(sprintf("%.1f", y))) +
+  labs(x = NULL, y = "Standardised estimate")
+rows <- ggplot(sorted, aes(rank)) +
+  lapply(coloured, \(layer) do.call(row_marks, layer)) +
+  scale_y_reverse(breaks = seq_along(measures), labels = measures) +
+  theme(panel.grid = element_blank(), axis.text.y = element_text(colour = mist)) +
+  labs(x = NULL, y = NULL)
+animate_plot(
+  patchwork::wrap_plots(curve, rows, ncol = 1, heights = c(2.5, 1)) &
+    scale_x_continuous(limits = c(-1, nrow(sorted) + 2), expand = c(0, 0), breaks = NULL) &
+    coord_cartesian(clip = "off"),
+  sprintf("%d standardised estimates from %d teams in ascending order, from %.2f to %.2f. Estimates of f0 are lower and estimates of duration are higher.",
+          nrow(sorted), teams, ends$estimate[1], ends$estimate[2])
+)
+```
+
+## Requirements for reproduction
+
+1. The raw data, or access for authorised people
+2. Code from the raw data to every number, table and figure
+3. Software and package versions
+4. A record of each analytic decision, its alternatives and what was known at the time
+5. A paper that reads its results from the analysis
+
+. . .
+
+With code and decision record together, collaborators can trace a changed result to its decision.
+
+## Version control with Git
+
+Git keeps the history of a [repository]{.hl}, a project folder on your computer. A [commit]{.hl} saves its files with a message, author and date. Any committed state can be restored.
+
+. . .
+
+| Command | What it does |
+|:---|:-------|
+| `git status` | lists changed, new and staged files |
+| `git diff` | shows changed lines, staged ones with `--staged` |
+| `git add` | stages a file |
+| `git commit` | saves the staged changes |
+| `git log` | lists commits, newest first |
+| `git revert` | adds a commit that undoes an earlier one |
+
+## Git and the agent
+
+```{r}
+#| label: git-chart
+#| echo: false
+#| results: asis
+git_nodes <- node_table(
+  "agent", 1, 3.35, "the agent", pandan,
+  "folder", 1, 1.85, "project\nfolder", kingfisher,
+  "raw", 1, 0.7, "data/raw/", mist,
+  "staging", 4.2, 1.85, "staging\narea", mist,
+  "history", 4.2, 3.35, "history", mist,
+  "remote", 8.1, 3.35, "GitHub", orchid
+)
+git_captions <- c(
+  "git status and git diff show every file and line the agent changed.",
+  "You decide what enters the history. git add stages the files you choose.",
+  "git commit saves the staged files. They stay in the history even if you delete them.",
+  "git push copies the history to a remote such as GitHub."
+)
+git_links <- link_table(
+  "agent", "folder", "",
+  "folder", "staging", "git add",
+  "staging", "history", "git commit",
+  "history", "remote", "git push"
+) |>
+  mutate(step = seq_along(git_captions))
+git_notes <- tibble(x = 3.3, y = 0.7, label = ".gitignore keeps it\nout of the history")
+svg_chart("diagram-chart", paste(git_captions, collapse = " "),
+          body = svg_diagram(c("Your computer" = kingfisher, "Remote" = orchid), git_nodes, git_links, git_notes, split = 6.9,
+                      captions = git_captions))
+```
+
+## Pulling, committing and pushing
+
+```{r}
+#| label: git-terminal
+#| echo: false
+#| results: asis
+commands <- c(
+  "git pull",
+  'echo "Vowel durations in ms" > notes.md',
+  "git add notes.md",
+  'git commit -m "Add notes on vowel durations"',
+  "git push"
+)
+responses <- c(
+  "Already up to date.",
+  "",
+  "",
+  "[main f755820] Add notes on vowel durations
+ 1 file changed, 1 insertion(+)
+ create mode 100644 notes.md",
+  "Enumerating objects: 4, done.
+Counting objects: 100% (4/4), done.
+Delta compression using up to 14 threads
+Compressing objects: 100% (2/2), done.
+Writing objects: 100% (3/3), 303 bytes | 303.00 KiB/s, done.
+Total 3 (delta 1), reused 0 (delta 0), pack-reused 0 (from 0)
+remote: Resolving deltas: 100% (1/1), completed with 1 local object.
+To https://github.com/username/vowels.git
+   d9aa67c..f755820  main -> main"
+)
+terminal("vowels", commands, responses)
+```
+
+## Agents and reproducibility
+
+:::: {.columns}
+::: {.column}
+[Difficulties for collaborators]{.hl}
+
+- more code to review in less time
+- decisions recorded only in a private conversation
+- invented functions, packages and references
+:::
+::: {.column}
+[Tasks agents can automate]{.hl}
+
+- tests and lock files
+- data dictionaries
+- checks that run before every commit
+- a log of each session, written as it happens
+:::
+::::
+
+. . .
+
+The skill includes these checks and records in each project.
+
+# The skill
+
+::: {.fact}
+`Did you know:` Verreaux's sifakas live in groups of 2 to 12, six on average. In the groups studied at Kirindy Forest, each group had only one adult female.
+
+{{< var dinterCredit >}}
+:::
+
+## The two skills
+
+| Skill | Contents |
+|:---|:-------|
+| `linguistics-research` | Guides for planning, analytic decisions and review. You keep the records and run the checks. |
+| `linguistics-agents` | The same, plus project setup, optional hooks, session logs, three example studies and scripts to check and archive a study. |
+
+. . .
+
+Each skill shares its repository's name. Both are at version 1.0.1, and the workshop uses `linguistics-agents`.
+
+## Skill files
+
+A [skill]{.hl} is a folder with a `SKILL.md` file. The agent reads its description in every session and loads the instructions when a task matches.
+
+```
+linguistics-agents/
+├── SKILL.md      rules, steps for new and existing projects
+├── references/   87 guides, from setup to GAMMs
+├── assets/       templates
+└── scripts/      R scripts, needing R 4.2 or later and Git
+```
+
+## The rules
+
+Selected rules from `SKILL.md`
+
+- The researcher makes the analytic decisions
+- Project code generates every reported number, table and figure
+- Functions and arguments are checked against the installed package
+- `data/raw/` is never changed
+- Personal raw data are never opened, listed or printed
+- Every session is logged in `ai_usage.csv`
+- Commits and pushes each need the researcher's approval
+
+## Three layers of instructions
+
+```{r}
+#| label: layer-chart
+#| echo: false
+#| results: asis
+layers <- tribble(
+  ~label, ~holds, ~where, ~colour,
+  "User instructions", "you and how you work, in every project",
+  "~/.claude/CLAUDE.md\n~/.codex/AGENTS.md\n~/.posit/assistant/AGENTS.md", "pandan",
+  "The skill", "rules and guidance for research", "installed once\nper tool", "hornbill",
+  "AGENTS.md", "question, data, methods, people and rules", "in each project", "orchid"
+) |>
+  mutate(inset = 2 + (row_number() - 1) * 32, top = 2 + (row_number() - 1) * 108)
+layer_height <- 3 * 108 + 68
+svg_chart("diagram-chart", paste(sprintf("%s: %s", layers$label, layers$holds), collapse = ". "), layer_height, map_chr(
+  seq_len(nrow(layers)), \(i) with(layers[i, ], paste0(
+    sprintf('<g class="step%s"><g class="fade">', if (i > 1) " fragment custom" else ""),
+    svg_rect(inset, top, slide_width - 2 * inset, layer_height - top - inset, paste("zone layer", colour)),
+    svg_text(inset + 26, top + 35, label, paste("zone-label", colour)),
+    svg_text(inset + 26, top + 75, holds, "legend"),
+    svg_text(slide_width - inset - 26, top + 55, where, "note row-label small-text"),
+    "</g></g>"
+  ))))
+```
+
+## Setting up your computer
+
+::: {.prompt}
+`/linguistics-agents` Set up my computer for research projects with you.
+:::
+
+- The agent checks for Git, R, the [required packages](https://github.com/mcanzi/linguistics-agents/blob/v1.0.1/skills/linguistics-agents/references/setup.md#with-project-tools) and Quarto and explains each installer before it runs
+- It never installs or switches R without your consent
+- It checks your [Git identity]{.hl}. Each commit stores a name and an email, public with the repository. GitHub offers a private address, `12345678+username@users.noreply.github.com`
+
+[Part 3](03_workshop_materials.html#/posit-rstudio) has the installation commands.
+
+## Project files
+
+| Path | Purpose |
+|:---|:-------|
+| `AGENTS.md`, `README.md` | instructions for agents and collaborators |
+| `decisions.md` | alternatives, decisions, reasons, timing, deviations |
+| `ai_usage.csv` | one row per agent session |
+| `data/raw/` | original files, read-only, outside Git |
+| `data/data-dict.yaml` | derived tables and their columns |
+| `study.json` | inputs, commands, expected results |
+| `tools/` | scripts, hooks, `config.json` |
+
+# Data privacy {data-mascot="sit"}
+
+::: {.fact}
+`Did you know:` sifakas count as leaf eaters, but fruit is a large part of their diet, and they prefer young leaves to mature ones.
+
+{{< var chenCredit >}}
+:::
+
+## Data visible to the provider
+
+Treat everything a cloud agent opens, and all tool output, as visible to the provider. Your plan's terms set what it keeps and for how long.
+
+. . .
+
+R runs on your computer and can read a whole file without printing a value. A warning can quote an answer, and a file name can identify a speaker.
+
+. . .
+
+For data under consent or ethics approval, decide before the first session what the agent may open. Recordings, free text answers and pseudonymised IDs a platform can link to a person can be [personal data]{.hl} under the GDPR.
+
+## The agent running R
+
+```{r}
+#| label: flow-chart
+#| echo: false
+#| results: asis
+flow_nodes <- node_table(
+  "raw", 1, 1.95, "data/raw/\nexport.csv", kingfisher,
+  "model", 8.1, 1.95, "the model", pandan,
+  "script", 3, 3.4, "the script", mist,
+  "r", 3, 1.95, "R", mist,
+  "counts", 3, 0.5, "counts and\nformats", mist
+) |>
+  mutate(step = c(1, 1, 2, 3, 4))
+flow_links <- link_table(
+  "model", "script", "writes a script\nfor R to run",
+  "script", "r", "R runs it",
+  "raw", "r", "",
+  "r", "counts", "",
+  "counts", "model", "receives\nthe printout"
+) |>
+  mutate(step = c(2, 3, 3, 4, 4))
+flow_notes <- tibble(x = 1, y = 1.2, label = "local file")
+svg_chart("diagram-chart", "The agent writes a script, R runs it on the raw export on your computer, and the printout of counts and shapes goes to the model provider",
+          body = svg_diagram(provider_zones, flow_nodes, flow_links, flow_notes, split = 6.8))
+```
+
+## Commands the hook checks
+
+```{r}
+#| label: hook-chart
+#| echo: false
+#| results: asis
+hook_nodes <- node_table(
+  "hook", 5.75, 2, "the hook", orchid,
+  "runs", 9.05, 3, "runs", kingfisher,
+  "blocked", 9.05, 1, "blocked", mist,
+  "mkdir", 2.2, 3.1, "mkdir -p data/raw", mist,
+  "head", 2.2, 2, "head data/raw/export.csv", mist,
+  "rscript", 2.2, 0.9, "Rscript analysis/inspect.R", mist
+)
+hook_captions <- c(
+  "With the hook and personal data mode on, each command is checked before it runs.",
+  "The command only creates a folder.",
+  "The command would print raw data.",
+  "The script could print single rows or only counts. The hook cannot tell which."
+)
+hook_links <- link_table(
+  "mkdir", "hook", "",
+  "hook", "runs", "allows\nthe folder",
+  "head", "hook", "",
+  "hook", "blocked", "blocks a\ndirect read",
+  "rscript", "hook", "",
+  "hook", "runs", "allows\nthe script"
+) |>
+  mutate(step = rep(2:4, each = 2))
+svg_chart("diagram-chart", paste(hook_captions, collapse = " "),
+          body = svg_diagram(c("The agent's command" = pandan, "Your computer" = kingfisher), hook_nodes, hook_links, split = 4.45,
+                      captions = hook_captions, transient = TRUE))
+```
+
+## When records must stay private
+
+Give the agent the column descriptions and a few [invented trials]{.hl}. Keep the real export and any linking key out of its reach. Part 3 has an [example request](03_workshop_materials.html#/a-request-for-a-restricted-study).
+
+. . .
+
+Review the output before sharing. A count of one can identify the only speaker from a village.
+
+. . .
+
+Check what the consent form and your institution allow for each use. Sharing with a collaborator and sending to a provider are separate decisions.
+
+## Running R on restricted data
+
+```{r}
+#| label: private-run
+#| echo: false
+#| results: asis
+private_nodes <- node_table(
+  "trials", 1.25, 2.95, "columns and\ninvented trials", mist,
+  "model", 3.95, 2.95, "the model", pandan,
+  "script", 3.95, 0.8, "the script", mist,
+  "raw", 8.4, 2.95, "data/raw/\nexport.csv", kingfisher,
+  "r", 8.4, 0.8, "R", mist,
+  "output", 10.4, 0.8, "the output", mist
+)
+private_links <- link_table(
+  "trials", "model", "",
+  "model", "script", "writes and\ntests it",
+  "script", "r", "you check it\nand run it",
+  "raw", "r", "reads it",
+  "r", "output", ""
+)
+private_notes <- tibble(x = 10.4, y = 1.85, label = "you review it\nbefore sharing")
+svg_chart("diagram-chart", "In the agent session, the model receives the columns and invented trials and writes and tests a script. You check the script and run it on an approved computer without the agent, where R reads the raw export, and you review the output before sharing",
+          body = svg_diagram(c("Agent session" = pandan, "Approved computer, no agent" = kingfisher), private_nodes, private_links,
+                           private_notes, split = 5.4))
+```
+
+## The simulated sessions
+
+[Part 2](02_working_with_the_skill.html) shows three simulated sessions with the skill on a listening experiment. It pairs each analysis step with the messages of the researcher and the agent.
+
+`r part_qr("02_working_with_the_skill.html", "QR code linking to part 2", "Working with the skill")`
+
+## References {.refs}
+
+- Becker, J., Rush, N., Barnes, E., & Rein, D. (2025). _Measuring the impact of early-2025 AI on experienced open-source developer productivity_. arXiv:2507.09089. https://doi.org/10.48550/arXiv.2507.09089
+- [Coretta, S.]{.hl}, Casillas, J. V., Roessig, S., Franke, M., Ahn, B., … Roettger, T. B. (2022). _Multidimensional signals and analytic flexibility: Estimating degrees of freedom in human speech analyses_. PsyArXiv. https://doi.org/10.31234/osf.io/q8t2k
+- Jimenez, C. E., Yang, J., Wettig, A., Yao, S., Pei, K., Press, O., & Narasimhan, K. (2024). _SWE-bench: Can language models resolve real-world GitHub issues?_ arXiv:2310.06770. https://doi.org/10.48550/arXiv.2310.06770
+- [Kwa, T.]{.hl}, West, B., Becker, J., Deng, A., Garcia, K., Hasin, M., Jawhar, S., Kinniment, M., Rush, N., Von Arx, S., Bloom, R., Broadley, T., Du, H., Goodrich, B., Jurkovic, N., Miles, L. H., Nix, S., Lin, T., Painter, C., … Chan, L. (2025). _Measuring AI ability to complete long software tasks_. arXiv:2503.14499. https://doi.org/10.48550/arXiv.2503.14499
+- METR. (2026). _Time horizons_, last updated 8 September 2026. Retrieved 16 December 2026 from https://metr.org/time-horizons/
+- Spracklen, J., Wijewickrama, R., Sakib, A. H. M. N., Maiti, A., Viswanath, B., & Jadliwala, M. (2025). _We have a package for you! A comprehensive analysis of package hallucinations by code generating LLMs_. arXiv:2406.10279. https://doi.org/10.48550/arXiv.2406.10279
+
+## Software and documentation {.refs}
+
+- many-speech-analyses. (2023). _many_analyses_ [Data set]. https://github.com/many-speech-analyses/many_analyses
+- OpenAI. (n.d.). [Conversation state](https://developers.openai.com/api/docs/guides/conversation-state/). Retrieved 18 December 2026.
+- {{< var posit >}}
+- SWE-bench. (2026). _Official leaderboards_. Retrieved 19 December 2026 from https://www.swebench.com
+- The Turing Way Community. (2026). _Definitions_. In _The Turing Way_. Retrieved 16 December 2026 from https://book.the-turing-way.org/reproducible-research/overview/overview-definitions
+
+- {{< var agents >}}
+- Canzi, M. (2026). _linguistics-research_ (Version 1.0.1). https://github.com/mcanzi/linguistics-research/releases/tag/v1.0.1
+
+## Sources of the animal facts {.refs}
+
+- {{< var chen >}}
+- {{< var dinter >}}
